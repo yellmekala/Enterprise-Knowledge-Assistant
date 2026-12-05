@@ -9,6 +9,7 @@ use a selector loop, so nothing changes in the container.
 """
 
 import asyncio
+import os
 import sys
 
 import uvicorn
@@ -25,6 +26,8 @@ def run(host: str = "127.0.0.1", port: int = 8000, *, reload: bool = False) -> N
         host=host,
         port=port,
         reload=reload,
+        proxy_headers=True,
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"),
         access_log=False,  # the request middleware writes the access log
         loop="eka.runtime:selector_loop_factory" if sys.platform == "win32" else "auto",
     )

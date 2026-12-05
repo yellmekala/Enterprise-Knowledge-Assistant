@@ -8,4 +8,6 @@ export interface AuthConfig {
   issuer?: string;
   /** Public client registered at the identity provider (oidc mode only). */
   clientId?: string;
+  /** Space-separated scopes to request (oidc mode only); defaults to `openid`. */
+  scope?: string;
 }

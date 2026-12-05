@@ -1,6 +1,11 @@
 data "aws_caller_identity" "current" {}
 
 resource "aws_s3_bucket" "files" {
+  #checkov:skip=CKV_AWS_21:Versioning off: demo uploads, cost
+  #checkov:skip=CKV_AWS_144:No cross-region replication for a demo
+  #checkov:skip=CKV_AWS_18:No access logging bucket for a demo
+  #checkov:skip=CKV_AWS_145:SSE-S3 is enough; a CMK adds cost
+  #checkov:skip=CKV2_AWS_62:No event notifications are used
   bucket        = "${var.name}-files-${data.aws_caller_identity.current.account_id}-${var.region}"
   force_destroy = !var.keep_data_on_destroy
 }

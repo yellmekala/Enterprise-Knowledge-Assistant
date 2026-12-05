@@ -47,6 +47,7 @@ resource "aws_iam_role" "deploy" {
 }
 
 data "aws_iam_policy_document" "deploy" {
+  #checkov:skip=CKV_AWS_356:ecr:GetAuthorizationToken and the ECS task-definition calls do not support resource-level permissions
   statement {
     actions   = ["ecr:GetAuthorizationToken"]
     resources = ["*"]
@@ -109,6 +110,7 @@ resource "aws_iam_role_policy" "deploy" {
 
 # The two image repositories the workflow pushes to. Scanned on push; tags cannot be overwritten.
 resource "aws_ecr_repository" "core" {
+  #checkov:skip=CKV_AWS_136:AES-256 default encryption is enough; a CMK adds cost
   name                 = "${var.name}-core"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = !var.keep_data_on_destroy
@@ -119,6 +121,7 @@ resource "aws_ecr_repository" "core" {
 }
 
 resource "aws_ecr_repository" "edge" {
+  #checkov:skip=CKV_AWS_136:AES-256 default encryption is enough; a CMK adds cost
   name                 = "${var.name}-edge"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = !var.keep_data_on_destroy

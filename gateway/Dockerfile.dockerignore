@@ -1,0 +1,12 @@
+# Used when building gateway/Dockerfile with the repository root as context.
+*
+!gateway/pom.xml
+!gateway/src
+!ui/package.json
+!ui/package-lock.json
+!ui/angular.json
+!ui/tsconfig.json
+!ui/tsconfig.app.json
+!ui/public
+!ui/src
+**/node_modules
