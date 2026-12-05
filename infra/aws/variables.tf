@@ -1,6 +1,7 @@
 variable "region" {
-  type    = string
-  default = "eu-west-1"
+  description = "AWS region. Sydney by default; Bedrock calls use the same region."
+  type        = string
+  default     = "ap-southeast-2"
 }
 
 variable "name" {
@@ -62,8 +63,38 @@ variable "oidc_audience" {
 }
 
 variable "chat_model" {
-  description = "Bedrock model id, for example anthropic.claude-3-haiku-20240307-v1:0"
+  description = "Bedrock model id or cross-region inference profile id, for example apac.amazon.nova-lite-v1:0 (a profile id has a geography prefix such as apac. or us.) or amazon.nova-lite-v1:0 (a plain model id). The task role may invoke only this model."
   type        = string
+  default     = "apac.amazon.nova-lite-v1:0"
+}
+
+variable "bedrock_foundation_regions" {
+  description = "Regions in which the base model of an inference-profile chat_model may be invoked. A cross-region profile routes to the foundation model in several regions, and IAM must allow each. The default is the set the apac. Nova profiles route within; narrow it if the console shows fewer. Ignored when chat_model is a plain model id."
+  type        = list(string)
+  default     = ["ap-northeast-1", "ap-northeast-2", "ap-northeast-3", "ap-south-1", "ap-southeast-1", "ap-southeast-2"]
+}
+
+variable "cpu_architecture" {
+  description = "CPU architecture of the Fargate tasks. The images must be built for the same one (the deploy workflow reads the CPU_ARCHITECTURE repository variable). ARM64 is cheaper per vCPU."
+  type        = string
+  default     = "ARM64"
+
+  validation {
+    condition     = contains(["ARM64", "X86_64"], var.cpu_architecture)
+    error_message = "cpu_architecture must be ARM64 or X86_64."
+  }
+}
+
+variable "idle_timeout_seconds" {
+  description = "Load balancer idle timeout. The chat answer is streamed and can stay silent for a while between chunks, so the default is 300."
+  type        = number
+  default     = 300
+}
+
+variable "postgres_engine_version" {
+  description = "RDS PostgreSQL major version. See the note in database.tf before changing it."
+  type        = string
+  default     = "17"
 }
 
 variable "db_instance_class" {

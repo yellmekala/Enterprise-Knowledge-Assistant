@@ -11,6 +11,7 @@ locals {
 }
 
 resource "aws_wafv2_web_acl" "edge" {
+  #checkov:skip=CKV_AWS_192:The Log4j protection is in AWSManagedRulesKnownBadInputsRuleSet, which this ACL uses; the check looks for the older dedicated rule group
   name  = "${var.name}-edge"
   scope = "REGIONAL"
 
@@ -92,6 +93,8 @@ resource "aws_wafv2_web_acl_association" "edge" {
 
 # WAF insists on this name prefix for its log groups.
 resource "aws_cloudwatch_log_group" "waf" {
+  #checkov:skip=CKV_AWS_158:AWS-managed encryption is enough; a CMK adds cost
+  #checkov:skip=CKV_AWS_338:Short retention is a deliberate cost choice for a demo
   name              = "aws-waf-logs-${var.name}"
   retention_in_days = 14
 }

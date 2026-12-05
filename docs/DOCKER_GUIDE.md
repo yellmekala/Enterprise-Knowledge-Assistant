@@ -12,7 +12,7 @@ Run every command from the `enterprise-knowledge-assistant/` folder in Git Bash.
 | `enterprise-knowledge-assistant-api` | `api` | default | Build (`Dockerfile`) |
 | `enterprise-knowledge-assistant-worker` | `worker` | default | Build (`Dockerfile`) |
 | `enterprise-knowledge-assistant-core-behind-edge` | `core-behind-edge` | `edge` | Build (`Dockerfile`) |
-| `enterprise-knowledge-assistant-edge` | `edge` | `edge` | Build (`gateway/Dockerfile`) |
+| `enterprise-knowledge-assistant-edge` | `edge` | `edge` | Build (`gateway/Dockerfile`, repo-root context; builds `ui/` into the edge) |
 | `prom/prometheus:v3.5.0` | `prometheus` | `monitoring` | Pull |
 | `grafana/grafana:12.1.0` | `grafana` | `monitoring` | Pull |
 | `prom/alertmanager:v0.28.1` | `alertmanager` | `monitoring` | Pull |
