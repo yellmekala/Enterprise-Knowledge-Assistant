@@ -68,7 +68,7 @@ def instrument(app: FastAPI, provider: TracerProvider, engine: AsyncEngine | Non
         app, tracer_provider=provider, excluded_urls="/health/live,/health/ready"
     )
     HTTPXClientInstrumentor().instrument(tracer_provider=provider)
-    BotocoreInstrumentor().instrument(tracer_provider=provider)  # type: ignore[no-untyped-call]
+    BotocoreInstrumentor().instrument(tracer_provider=provider)
     if engine is not None:
         # The package pins SQLAlchemy below 2.1 and refuses to start on 2.1.x, though the event
         # hooks it uses are unchanged; test_tracing proves statements still produce spans.

@@ -24,6 +24,9 @@ test('a user signs in, uploads a document and gets a cited answer', async ({ pag
   let expected401 = 1; // the deliberate wrong-key attempt
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
+    // The UI asks the server which identity provider to use. The core API has no such route (only
+    // the edge does), so the 404 is expected here and is not a defect.
+    if (m.location().url.endsWith('/api/v1/auth/config')) return;
     if (m.text().includes('401') && expected401-- > 0) return;
     consoleErrors.push(m.text());
   });
