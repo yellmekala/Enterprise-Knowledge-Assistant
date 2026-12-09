@@ -221,6 +221,19 @@ jobs:
         with:
           path: data/models
           key: embedding-model-bge-small-en-v1.5
+      - name: Fetch the embedding model (waits out Hugging Face rate limits)
+        # A cold cache means a download from Hugging Face, which rate-limits shared runner IPs
+        # (429, retry after about 2 minutes). Retry here so the gate below only ever sees a real
+        # result. A repository secret named HF_TOKEN, if set, raises the limit; it is optional.
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          for attempt in 1 2 3 4; do
+            python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5', cache_dir='data/models')" && exit 0
+            echo "model download attempt $attempt failed; waiting out the rate-limit window"
+            sleep 130
+          done
+          exit 1
       - name: Apply migrations
         run: alembic upgrade head
       - name: Retrieval evaluation with regression gate
