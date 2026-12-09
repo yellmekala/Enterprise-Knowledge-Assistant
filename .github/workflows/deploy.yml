@@ -5,7 +5,8 @@ name: Deploy to AWS
 # Set these repository variables (Settings > Secrets and variables > Actions > Variables) from
 # `terraform output`: AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECS_CLUSTER, NAME_PREFIX (the Terraform
 # `name`, default eka), ECR_CORE, ECR_EDGE, ECR_OPS_AGENT, MIGRATE_NETWORK (the
-# awsvpcConfiguration part of the migrate_command output).
+# awsvpcConfiguration part of the migrate_command output). Optional: CPU_ARCHITECTURE (arm64 or
+# amd64, default arm64), which must match the Terraform `cpu_architecture` (ARM64 or X86_64).
 on:
   workflow_dispatch:
 
@@ -25,6 +26,7 @@ jobs:
       TAG: ${{ github.sha }}
       PREFIX: ${{ vars.NAME_PREFIX }}
       CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ARCH: ${{ vars.CPU_ARCHITECTURE || 'arm64' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -36,11 +38,17 @@ jobs:
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      # Needed to build for an architecture other than the runner's (the runner is amd64).
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
       - name: Build and push the three images (tags are immutable, so a rerun of the same commit fails here)
         run: |
-          docker build -t "${{ vars.ECR_CORE }}:$TAG" .
-          docker build -t "${{ vars.ECR_EDGE }}:$TAG" gateway
-          docker build -f ops-agent/Dockerfile.aws -t "${{ vars.ECR_OPS_AGENT }}:$TAG" .
+          case "$ARCH" in arm64|amd64) ;; *) echo "CPU_ARCHITECTURE must be arm64 or amd64, got '$ARCH'"; exit 1 ;; esac
+          docker buildx build --platform "linux/$ARCH" --load -t "${{ vars.ECR_CORE }}:$TAG" .
+          docker buildx build --platform "linux/$ARCH" --load -f gateway/Dockerfile -t "${{ vars.ECR_EDGE }}:$TAG" .
+          docker buildx build --platform "linux/$ARCH" --load -f ops-agent/Dockerfile.aws -t "${{ vars.ECR_OPS_AGENT }}:$TAG" .
           docker push "${{ vars.ECR_CORE }}:$TAG"
           docker push "${{ vars.ECR_EDGE }}:$TAG"
           docker push "${{ vars.ECR_OPS_AGENT }}:$TAG"

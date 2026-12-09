@@ -66,6 +66,12 @@ plugins = ["pydantic.mypy"]
 module = ["pgvector.*", "testcontainers.*", "docker.*", "fastembed.*", "pypdf.*", "boto3.*", "botocore.*", "moto.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# Whether the OpenTelemetry instrumentor classes carry type hints changes from release to release
+# (the dependencies are unpinned), so calling them must not fail the strict check either way.
+module = ["eka.tracing", "tests.test_tracing"]
+disallow_untyped_calls = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"

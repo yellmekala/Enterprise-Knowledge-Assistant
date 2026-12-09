@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.Customizer;
@@ -53,6 +54,13 @@ class SecurityConfig {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers("/actuator/health/**", "/actuator/health", "/actuator/info", "/actuator/jwks", "/actuator/prometheus")
+                        .permitAll()
+                        // The sign-in settings the browser needs before it has a token.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/auth/config")
+                        .permitAll()
+                        // The single-page app: any GET/HEAD outside /api and /actuator is a static
+                        // asset or a UI route. Nothing private lives there; the API stays closed.
+                        .matchers(UiPaths.MATCHER)
                         .permitAll()
                         .anyExchange()
                         .authenticated())

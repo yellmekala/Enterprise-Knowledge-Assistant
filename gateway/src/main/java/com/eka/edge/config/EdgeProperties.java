@@ -31,7 +31,17 @@ public record EdgeProperties(
         @NotBlank @Size(min = 16) String pseudonymSecret,
         @DefaultValue("roles") String rolesClaim,
         @DefaultValue("eka-admin") String adminRole,
-        @Valid @DefaultValue RateLimit rateLimit) {
+        @Valid @DefaultValue RateLimit rateLimit,
+        @Valid @DefaultValue Ui ui) {
+
+    /**
+     * What the browser app needs to sign in, served anonymously at {@code GET /api/v1/auth/config}.
+     * The issuer defaults to the one the edge validates ({@code oidc.issuer}).
+     */
+    public record Ui(
+            @DefaultValue("eka-ui") @NotBlank String clientId,
+            @DefaultValue("openid") @NotBlank String scope,
+            String issuer) {}
 
     /**
      * Requests a single user may make: a burst, then a steady rate. With a Redis URL

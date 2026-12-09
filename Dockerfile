@@ -34,4 +34,6 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
 # Default command: the API. The worker uses the same image: python -m eka.worker
 # The request middleware writes the access log, so uvicorn's own is off.
-CMD ["uvicorn", "eka.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+# FORWARDED_ALLOW_IPS lists the proxies whose X-Forwarded-* headers are trusted (e.g. the ALB
+# subnet CIDR); the default trusts only loopback. Shell form so the variable is expanded.
+CMD ["sh", "-c", "exec uvicorn eka.main:create_app --factory --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]

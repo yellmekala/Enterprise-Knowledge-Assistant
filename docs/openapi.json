@@ -6,6 +6,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "PDF, DOCX, CSV, or a code/text file",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }

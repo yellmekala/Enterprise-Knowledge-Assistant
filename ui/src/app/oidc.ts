@@ -110,7 +110,7 @@ export class OidcClient {
       response_type: 'code',
       client_id: this.config.clientId ?? '',
       redirect_uri: this.redirectUri,
-      scope: 'openid',
+      scope: this.config.scope || 'openid',
       state: pending.state,
       nonce: pending.nonce,
       code_challenge: await pkceChallenge(pending.verifier),
