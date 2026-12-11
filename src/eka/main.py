@@ -29,6 +29,7 @@ from eka.adapters.db.repositories import (
     SqlUsageReport,
     document_status_counts,
 )
+from eka.adapters.db.schema_check import verify_embedding_dimension
 from eka.adapters.db.search import SqlChunkSearch
 from eka.adapters.reranker_fastembed import FastEmbedReranker
 from eka.adapters.storage import build_file_store
@@ -370,6 +371,8 @@ def create_app(
     if tracer_provider is not None:
         embedder_provider = _traced(embedder_provider, tracer_provider)
     warmup = EmbedderWarmup(embedder_provider)
+    # Tests that replace the readiness probe do not have a real database behind the URL.
+    check_schema = readiness_check is None and settings.check_schema_on_startup
     if readiness_check is None:
         database_check = database.ping if database else _database_not_configured
         # Ready means: the database answers and the embedding model is loaded (FR-52).
@@ -381,6 +384,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if database is not None and check_schema:
+            await verify_embedding_dimension(database, settings.embedding_dim)
         if settings.ready_requires_embedder:
             warmup.start()
         yield

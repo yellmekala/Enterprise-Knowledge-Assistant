@@ -34,6 +34,7 @@ With the monitoring profile, the same lines are in Loki for 3 days: Grafana, Exp
 2. All routes failing usually means the database. Check `/health/ready` and `docker compose logs db`.
 3. Only `/api/v1/chat` failing usually means the chat model provider (timeouts, 429, an expired key). The core logs the provider error with the request id. Fall back with `EKA_CHAT_PROVIDER=fake` only for a demo, never silently in production.
 4. Errors that started right after a deploy: roll back to the previous image tag.
+5. A core or worker that exits at start with "Embedding dimension mismatch" or "migrations have not been run" (ADR-042): set `EKA_EMBEDDING_DIM` to the number in the message, or run `alembic upgrade head` (Compose: `docker compose run --rm migrate`). `EKA_CHECK_SCHEMA_ON_STARTUP=false` turns the check off.
 
 **Resolved when:** the ratio stays under 0.5% for 15 minutes.
 
@@ -134,7 +135,7 @@ The triage agent accepted an alert (202) and has been working on it longer than 
 
 Build first: `(cd ops-agent && mvn -B package -DskipTests)`. Run one scenario with its name, or all with no argument; the exit code is non-zero if any check fails. In `smtp-down` the failure notice cannot arrive either (same mail server), so the page comes from Prometheus and Alertmanager's own mail path; the notice path is covered by `ReportDeliveryFailureTest`.
 
-**Drill result, 2026-11-18, local (Windows, Git Bash, Java 21, mailpit v1.27):** 14 of 14 checks passed in about 2 minutes.
+**Drill result, local (Windows, Git Bash, Java 21, mailpit v1.27):** 14 of 14 checks passed in about 2 minutes.
 
 ## Backup and restore
 
@@ -148,7 +149,7 @@ scripts/restore_drill.sh                     # backup, restore to scratch, compa
 - `backups/` is git-ignored. Copy dumps off the host: a backup on the same disk as the database is not a backup.
 - Uploaded files live in the `storage` volume, separately from the database. Back that volume up at the same time, or restored documents will point to missing files.
 
-**Drill result, 2026-11-07, local:** passed in 8 s. Migration version, row counts (documents, chunks, vectors, conversations, messages) and the 5 tables with forced row-level security matched.
+**Drill result, local:** passed in 8 s. Migration version, row counts (documents, chunks, vectors, conversations, messages) and the 5 tables with forced row-level security matched.
 
 ## Web fallback gives no answer (optional feature, ADR-030)
 
