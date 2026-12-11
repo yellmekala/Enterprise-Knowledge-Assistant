@@ -19,22 +19,35 @@ Architecture: Angular web UI → Spring Boot edge (Java 21: OIDC token validatio
 
 ## Status
 
-Everything below was run locally between 2026-11-07 and 2026-11-11 against the Docker Compose stack
-(PostgreSQL 17 with pgvector, core, worker, edge, Prometheus, Alertmanager, Grafana, Loki, Alloy,
-Keycloak, the triage agent) on a development laptop. All GitHub Actions jobs pass on `main`: core lint, types and
-tests (Python 3.11 and 3.12), integration with the coverage gate, image build, edge, UI, API
-contract, evaluation, monitoring, ops-agent and Terraform validate. The first run of the edge job
-failed on a timing problem in the test fixture (a hung fake core stalled later tests); the fix is in
-the history.
+**CI on `main`** (verified with `gh run list --branch main`):
+
+| Workflow | Latest main run | Commit | Result |
+|---|---|---|---|
+| CI (13 jobs: core on Python 3.11 and 3.12, integration with the coverage gate, image build, API contract, evaluation, edge, UI, UI browser, monitoring, ops-agent, Terraform validate, deploy jq) | [48383183939](https://github.com/YellaiahMekala/Enterprise-Knowledge-Assistant/actions/runs/48383183939) | `7b26d2b` | all jobs success |
+| Dependency Graph | [48376273584](https://github.com/YellaiahMekala/Enterprise-Knowledge-Assistant/actions/runs/48376273584) | `2f5aed9` | success |
+| Deploy to AWS | no run on `main` | not verified | manual workflow, never run against an account |
+
+**Implementation state:** the core, edge, UI, triage agent and Terraform code described below are built. Local runs used the Docker Compose stack (PostgreSQL 17 with pgvector, core, worker, edge, Prometheus, Alertmanager, Grafana, Loki, Alloy, Keycloak, the triage agent) on a development laptop; CI re-runs the automated parts. Nothing has been applied to a real AWS account, and Bedrock has never been called. The startup checks for the embedding dimension and for unapplied migrations are in (ADR-042, with the one-shot Compose `migrate` service; steps in [runbooks](docs/runbooks.md)).
+
+**Key metrics, each with its proof:**
+
+| Metric | Value | Proof |
+|---|---|---|
+| Core test suite (`pytest -q`, Docker up) | 695 passed, 5 skipped, 4 failed: 2 OpenAPI snapshot (FastAPI version drift), 2 edge interop (expired token fixtures); the same suite runs in CI | CI run 48383183939; failures listed in "Last result" below |
+| Retrieval evaluation (96 questions) | Hit@3 100%, MRR 0.967 | [eval/reports/baseline.md](eval/reports/baseline.md) |
+| Live answers, `gpt-4o-mini` | 44 of 44 correct, 10 of 10 challenge questions refused | [eval/reports/live_p10a_hand_scoring.md](eval/reports/live_p10a_hand_scoring.md) |
+| Reranking study | median search 16 ms to 745 ms, so it stays off | [eval/reports/e3_rerank_study.md](eval/reports/e3_rerank_study.md) |
+| Live triage and web fallback (4 alerts, 14 questions x 2) | 4 of 4 reports emailed, 1 of 4 fully correct, USD 0.0076 | [eval/reports/pq1-2-3-live-triage-fallback-2026-11-18.md](eval/reports/pq1-2-3-live-triage-fallback-2026-11-18.md) |
+| LocalStack deploy drill | all steps passed, no real AWS | [eval/reports/pq1-2-5-localstack-2026-11-19.md](eval/reports/pq1-2-5-localstack-2026-11-19.md) |
 
 ### Built and checked
 
 | Area | What exists | How it was checked |
 |---|---|---|
-| Core API (FastAPI) | Typed settings that refuse a half-configured start, problem+json errors with a request id, liveness and readiness probes | 621 tests collected. On 2026-11-11 the whole suite ran locally, including the integration tests on a real PostgreSQL: 616 pass, 5 skipped, coverage 91.1% (gate 85%). CI runs the same suite |
+| Core API (FastAPI) | Typed settings that refuse a half-configured start, problem+json errors with a request id, liveness and readiness probes | 621 tests collected. The whole suite ran locally, including the integration tests on a real PostgreSQL: 616 pass, 5 skipped, coverage 91.1% (gate 85%). CI runs the same suite |
 | Authentication | API-key mode (SHA-256 digests, constant-time compare) and gateway mode (ES256 internal token from the edge, key set fetched from the edge) | Unit tests; a token minted by the real edge verifies in the core; behind the edge the core answers 401 to an identity-provider token, an API key and no credential |
 | Isolation | Owner-scoped repositories plus row-level security that fails closed; leakage tests through search | Integration tests; two users through the edge see only their own documents |
-| Ingestion | Upload (PDF, DOCX, CSV, code, text) validated by content, background worker, local BGE-small embeddings | 13 mixed files ingested through the Docker stack. On 2026-11-11 a DOCX with headings and a table, a CSV and a Java file went through it again: all ready, answers cited by section, by rows and by lines |
+| Ingestion | Upload (PDF, DOCX, CSV, code, text) validated by content, background worker, local BGE-small embeddings | 13 mixed files ingested through the Docker stack. A DOCX with headings and a table, a CSV and a Java file went through it again: all ready, answers cited by section, by rows and by lines |
 | Retrieval | Dense (pgvector HNSW) and full-text candidates fused by reciprocal rank; metadata filters; refusal gate on cosine similarity | Tests; evaluation below |
 | Chat | Cited answers over JSON or server-sent events; verified mode (default) and fast mode; conversation memory; OpenAI-compatible adapter | Run with the fake model only: a cited answer, a `weak_evidence` refusal, both stream modes. No live model was used |
 | Edge (Spring Cloud Gateway, Java 21) | OIDC token validation, credential swap to a 60-second internal token, per-user rate limit, audit log, SSE passthrough with client-disconnect cancel, problem+json for upstream failures, circuit breaker on the core route (fast 503 `circuit-open` while open), Prometheus on a private port | 47 tests in CI run 43393823859 (hung-core drill, breaker opens after repeated timeouts and its state is exported, streaming spike); through the real image: bad tokens 401, role mapping, tokens spaced about 100 ms apart, 12 of 45 rapid requests limited |
@@ -53,31 +66,31 @@ the history.
 
 ### Test evidence
 
-Version and changelog: this README was updated on 2026-11-19 with the admin key tool, the interop fixture note, the burst result, the headers and policy and the Terraform status; earlier entries are unchanged. The five skipped core tests: two are the opt-in real-embedding tests (`EKA_TEST_REAL_MODEL=1`); the other three are to be confirmed.
+Version and changelog: this README was updated with the admin key tool, the interop fixture note, the burst result, the headers and policy and the Terraform status; earlier entries are unchanged. The five skipped core tests: two are the opt-in real-embedding tests (`EKA_TEST_REAL_MODEL=1`); the other three are to be confirmed.
 
 Per feature (what it proves, how to run, failure modes, talking points): [docs/testing/FEATURE_TESTING_GUIDE.md](docs/testing/FEATURE_TESTING_GUIDE.md).
 
 | Feature | Tests | How to run | Last result | CI or local |
 |---|---|---|---|---|
-| Core API, auth, isolation, ingestion, chat | 696 collected (79 need Docker) | `pytest -m "not integration"` | 2026-11-19: 612 passed, 5 skipped, 79 deselected; full `pytest -q` with Docker up: 691 passed, 5 skipped (edge token fixtures regenerated by `mvn test` in `gateway`) | CI and local |
-| Core with real PostgreSQL | integration set | `pytest -m integration` | 2026-11-11 full suite: 616 passed, 5 skipped, coverage 91.1% (gate 85%) | CI and local |
-| Lint and types | ruff, mypy strict | `ruff check .`, `ruff format --check .`, `mypy src tests` | 2026-11-19: clean, 184 files formatted, 161 files typed (`mypy src scripts`: 93 files) | CI and local |
+| Core API, auth, isolation, ingestion, chat | 704 collected | `pytest -q` | 695 passed, 5 skipped, 4 failed (2 OpenAPI snapshot, 2 edge interop with expired token files; regenerate them with `mvn test` in `gateway`). CI: run 48383183939 | CI and local |
+| Core with real PostgreSQL | integration set | `pytest -m integration` | Coverage gate 85% enforced in CI (latest value: not verified here) | CI and local |
+| Lint and types | ruff, mypy strict | `ruff check .`, `ruff format --check .`, `mypy src tests` | clean, 184 files formatted, 161 files typed (`mypy src scripts`: 93 files) | CI and local |
 | AWS Terraform (`infra/aws`, ECS Fargate and extras) | `terraform fmt -check`, `validate` in CI job `terraform` | CI | passes; never planned or applied against an account (guide F22). In the platform integration it is not applyable as-is: EKA expects an existing VPC, ops-agent has no Terraform (platform AWS guide) | CI only |
-| Retrieval evaluation | 96 questions (44 original + 52 synthetic), 24 challenge, thresholds | `python -m eka.eval --check` | 2026-11-18: gate passes locally on the 96 (Hit@3 100%, MRR 0.967); CI runs the same command | CI and local |
-| Reranking study (D1.2.5) | 10 unit tests; 96 questions, 2 chunk sizes, bootstrap intervals, latency | `python -m eka.eval.rerank_study` | 2026-11-18: quality better (5 better, 0 worse at 256 tokens; 7 better, 3 worse at 64), latency over the stated limits, so rerank stays off | local only (free: local models) |
-| Live answers | 44 + 10 challenge | `python -m eka.tools.answer_run` | 2026-11-13 run; all 44 hand-scored 2026-11-18: 44 correct, 10 of 10 refused | local only (paid) |
+| Retrieval evaluation | 96 questions (44 original + 52 synthetic), 24 challenge, thresholds | `python -m eka.eval --check` | gate passes locally on the 96 (Hit@3 100%, MRR 0.967); CI runs the same command | CI and local |
+| Reranking study (D1.2.5) | 10 unit tests; 96 questions, 2 chunk sizes, bootstrap intervals, latency | `python -m eka.eval.rerank_study` | quality better (5 better, 0 worse at 256 tokens; 7 better, 3 worse at 64), latency over the stated limits, so rerank stays off | local only (free: local models) |
+| Live answers | 44 + 10 challenge | `python -m eka.tools.answer_run` | Run with `gpt-4o-mini`; all 44 hand-scored: 44 correct, 10 of 10 refused | local only (paid) |
 | Java edge | 47 | `cd gateway && mvn -B verify` | CI run 43393823859: green | CI and local |
-| Triage agent | 92 (live ones skip) | `cd ops-agent && mvn -B verify` | 92 green (README, 2026-11-18) | CI and local |
-| Triage failure drill (D1.1.6) | 3 injected failures | `scripts/triage_failure_drill.sh` | 2026-11-18: 14 of 14 checks | local only |
-| Live triage agent and web fallback (PQ1.2.3) | 4 alerts; 14 fallback questions x 2 runs | `scripts/pq123_web_fallback_run.py`; alerts posted to the agent | 2026-11-18, `gpt-4o-mini`, USD 0.0076: 4 of 4 reports emailed, 19 audited tool calls, 1 of 4 reports fully correct; fallback hit rate 0 of 6 at default settings, 1 of 6 strict (4 of 6 grounded) with the gate raised to 0.72, never triggered on corpus-answerable questions; [report](eval/reports/pq1-2-3-live-triage-fallback-2026-11-18.md) | local only (paid) |
-| Web UI | 39 unit, 1 browser spec | `npx ng test --watch=false`; Playwright | 39 pass; 6 local browser passes; CI browser job green (run 44296520354, 2026-11-18) | CI and local |
+| Triage agent | 92 (live ones skip) | `cd ops-agent && mvn -B verify` | 92 green (README) | CI and local |
+| Triage failure drill (D1.1.6) | 3 injected failures | `scripts/triage_failure_drill.sh` | 14 of 14 checks | local only |
+| Live triage agent and web fallback (PQ1.2.3) | 4 alerts; 14 fallback questions x 2 runs | `scripts/pq123_web_fallback_run.py`; alerts posted to the agent | `gpt-4o-mini`, USD 0.0076: 4 of 4 reports emailed, 19 audited tool calls, 1 of 4 reports fully correct; fallback hit rate 0 of 6 at default settings, 1 of 6 strict (4 of 6 grounded) with the gate raised to 0.72, never triggered on corpus-answerable questions; [report](eval/reports/pq1-2-3-live-triage-fallback-2026-11-18.md) | local only (paid) |
+| Web UI | 39 unit, 1 browser spec | `npx ng test --watch=false`; Playwright | 39 pass; 6 local browser passes; CI browser job green (run 44296520354) | CI and local |
 | API contract | 36 Postman assertions | Postman CLI as in `ci.yml` | 0 failures on the Compose stack | CI and local |
-| Deploy task-definition step and alarm queue path (PQ1.2.5) | 7 jq fixture cases; 6-step LocalStack drill | `bash scripts/test_deploy_jq.sh`; `bash scripts/queue_localstack_drill.sh` | 2026-11-19: 7 of 7 jq cases; drill ALL PASSED (alarm to SNS to SQS to agent to one email, dead-letter after 5 receives, destroy clean); [report](eval/reports/pq1-2-5-localstack-2026-11-19.md); no real AWS | local only (free) |
-| Admin key and digest consistency | 3 unit tests | `python -m eka.tools.sync_admin_key --check` (also `--sync`, `--rotate`; never prints the key or digests) | 2026-11-19: mismatch found in `.env` after PQ1.2.3 (Prometheus got 401), `--sync` fixed it, `--check` prints match; guide F18 | local |
-| Edge interop fixtures | 3 tests in `tests/test_edge_interop.py` | `cd gateway && mvn -o -q -B test`, then `pytest` | 2026-11-18: 2 failed on stale token files (older than the one-hour leeway), not a product defect; after regenerating: 691 passed, 5 skipped (guide F19) | local |
-| Edge rate limit under a burst (platform INT-4) | `RedisRateLimiterTest` (4), `RateLimitTest` (2); platform `scripts/int4/burst.py` | see guide F20 | 2026-11-19, one laptop, local, free: 40 parallel searches 21 x 200 / 19 x 429, 60 gives 21 / 39, `Retry-After: 1`; reconcile-ai maps a 429 to `UNAVAILABLE / RATE_LIMITED` and continues (fail-open) or fails retryably (fail-closed); log scan 0 hits | local only |
-| Identity in the platform login test (INT-3) | platform `scripts/int/int3.sh` | see guide F21 | 2026-11-19: `eka-api` token 200 at the edge, other audiences and no token 401, tenant-a and tenant-b get different owner ids (platform E-60, 27 of 27 across services) | local only |
-| Copyright and canary headers | file check | `git grep` for the marker | 2026-11-19: 269 files (267 source: 169 `.py`, 73 `.java`, 25 `.ts`; plus README and policy); `eval/corpus/RetryPolicy.java` excluded on purpose; branch `chore/headers-canary` pushed; view-only `LICENSE` added to the working tree, uncommitted; CI run id and merge: to be confirmed (guide F23) | n/a |
+| Deploy task-definition step and alarm queue path (PQ1.2.5) | 7 jq fixture cases; 6-step LocalStack drill | `bash scripts/test_deploy_jq.sh`; `bash scripts/queue_localstack_drill.sh` | 7 of 7 jq cases; drill ALL PASSED (alarm to SNS to SQS to agent to one email, dead-letter after 5 receives, destroy clean); [report](eval/reports/pq1-2-5-localstack-2026-11-19.md); no real AWS | local only (free) |
+| Admin key and digest consistency | 3 unit tests | `python -m eka.tools.sync_admin_key --check` (also `--sync`, `--rotate`; never prints the key or digests) | mismatch found in `.env` after PQ1.2.3 (Prometheus got 401), `--sync` fixed it, `--check` prints match; guide F18 | local |
+| Edge interop fixtures | 3 tests in `tests/test_edge_interop.py` | `cd gateway && mvn -o -q -B test`, then `pytest` | 2 failed on stale token files (older than the one-hour leeway), not a product defect; after regenerating: 691 passed, 5 skipped (guide F19) | local |
+| Edge rate limit under a burst (platform INT-4) | `RedisRateLimiterTest` (4), `RateLimitTest` (2); platform `scripts/int4/burst.py` | see guide F20 | one laptop, local, free: 40 parallel searches 21 x 200 / 19 x 429, 60 gives 21 / 39, `Retry-After: 1`; reconcile-ai maps a 429 to `UNAVAILABLE / RATE_LIMITED` and continues (fail-open) or fails retryably (fail-closed); log scan 0 hits | local only |
+| Identity in the platform login test (INT-3) | platform `scripts/int/int3.sh` | see guide F21 | `eka-api` token 200 at the edge, other audiences and no token 401, tenant-a and tenant-b get different owner ids (platform E-60, 27 of 27 across services) | local only |
+| Copyright and canary headers | file check | `git grep` for the marker | 269 files (267 source: 169 `.py`, 73 `.java`, 25 `.ts`; plus README and policy); `eval/corpus/RetryPolicy.java` excluded on purpose; branch `chore/headers-canary` pushed; view-only `LICENSE` added to the working tree, uncommitted; CI run id and merge: to be confirmed (guide F23) | n/a |
 | Alerts as code | 5 `promtool` cases | `promtool test rules` | pass | CI and local |
 | Restore drill | 1 script | `scripts/restore_drill.sh` | counts and RLS identical, 8 s | local only |
 
@@ -128,15 +141,15 @@ The same 44 questions through `POST /api/v1/chat` with `gpt-4o-mini` (verified m
 | Wrong citation | 1 (q29 gave the right answer but cited `RetryPolicy.java`, not `incident_response.md`) |
 | Latency, whole request | median 3.3 s, slowest-but-one 3.9 s |
 
-Both defects were then traced and fixed (2026-11-11), and checked again with the offline extractive model, not with `gpt-4o-mini`:
+Both defects were then traced and fixed, and checked again with the offline extractive model, not with `gpt-4o-mini`:
 
 - **q31 (wrong refusal).** The best passage scored cosine 0.526, under the 0.55 gate, so the model was never asked. The sweep (below) shows 0.50 refuses no answerable question on either evaluation set, so the default is now 0.50. Cost: on the main set the gate now stops 2 of 10 unanswerable questions instead of 3; the model's own refusal has to catch the third. That has not been checked with a live model.
 - **q29 (wrong citation).** Retrieval was right (`incident_response.md` was passage 1); the model cited passage 2. The check only tested that citation numbers exist. A word-overlap check now rejects a citation when the cited passage covers less than half of the sentence's content words and another passage covers at least half and twice as many. In verified mode the model is asked once more, otherwise the answer is withheld as unverified ([`grounding.py`](src/eka/services/grounding.py)).
 - End-to-end rerun through the API (`python -m eka.tools.answer_run`, fake extractive model, real embeddings and database): q31 answered, q29 cites `incident_response.md`, and the new check rejected none of the 44 answers. This shows the check does not reject plain extractive answers; it does not show how often it catches or wrongly rejects a real model's paraphrases.
 
-**Rerun after the fixes (2026-11-13, P10-A).** Same 44 questions plus the 10 challenge questions, same 13 documents, `gpt-4o-mini`, verified mode, gate 0.50 and the citation check on:
+**Rerun after the fixes (P10-A).** Same 44 questions plus the 10 challenge questions, same 13 documents, `gpt-4o-mini`, verified mode, gate 0.50 and the citation check on:
 
-| Check | First run (2026-11-10) | Rerun (2026-11-13) |
+| Check | First run | Rerun |
 |---|---|---|
 | Expected fact, by string match | 36 of 44 | 36 of 44 |
 | Expected fact, after reading every miss | 43 of 44 | 44 of 44 (all 8 misses were correct paraphrases, e.g. "200 milliseconds" for `INITIAL_DELAY_MS = 200`) |
@@ -150,9 +163,9 @@ Both defects were then traced and fixed (2026-11-11), and checked again with the
 
 Both fixes hold with the real model and nothing that was right before went wrong. Still one run with one model on a small set; the latency gap between the two runs is network and provider variance, not a code change.
 
-All 44 answers of the rerun were then hand-scored against their source files (2026-11-18; the 8 misses read earlier, the other 36 now): 44 correct, 0 partial, 0 wrong, 44 grounded in the expected document; rubric and per-question table in [`eval/reports/live_p10a_hand_scoring.md`](eval/reports/live_p10a_hand_scoring.md). The first run's 43 of 44 was after reading its misses only. One reader who also wrote the questions, one run, one model, short single-fact questions: a sanity check, not a benchmark.
+All 44 answers of the rerun were then hand-scored against their source files (the 8 misses read earlier, the other 36 now): 44 correct, 0 partial, 0 wrong, 44 grounded in the expected document; rubric and per-question table in [`eval/reports/live_p10a_hand_scoring.md`](eval/reports/live_p10a_hand_scoring.md). The first run's 43 of 44 was after reading its misses only. One reader who also wrote the questions, one run, one model, short single-fact questions: a sanity check, not a benchmark.
 
-**Triage agent, live run with log search (2026-11-13, P11).** Compose stack (core, worker, Prometheus, Alertmanager, Loki and Alloy, agent, mail catcher), `gpt-4o-mini`, a real fault: the database stopped for about a minute.
+**Triage agent, live run with log search (P11).** Compose stack (core, worker, Prometheus, Alertmanager, Loki and Alloy, agent, mail catcher), `gpt-4o-mini`, a real fault: the database stopped for about a minute.
 
 - Two reports were emailed, 0 failed (agent counters: 2 accepted, 2 sent, 0 failed, 0 pending).
 - `EkaTargetDown` went the whole real path, Prometheus to Alertmanager to agent to email (the edge was not running). Tool calls: runbook, serviceHealth, `searchLogs` for core and for edge.
@@ -175,7 +188,7 @@ BGE recommends putting `Represent this sentence for searching relevant passages:
 
 The prefix changes ranking by one question on one set and lowers every cosine, so the refusal gate would need recalibrating. It stays off (`EKA_EMBEDDING_QUERY_PREFIX`, empty by default). Small sets written by the author; not a benchmark.
 
-### Provider comparison (pipeline check, 2026-11-11)
+### Provider comparison (pipeline check)
 
 The 44 questions and 10 challenge questions through `POST /api/v1/chat`, verified mode, same 13 documents. Without an AWS account, the second column comes from the real Bedrock adapter and boto3 pointed at the local stand-in with fake keys:
 
@@ -195,7 +208,7 @@ Equal scores are expected: the stand-in answers with the same offline model. The
 - **Model fallback** (ADR-038): `EKA_CHAT_FALLBACKS` (one fallback), a per-model circuit breaker, failover only before the first text; alert `EkaLlmFailoverBurst`.
 - **Agent delivery tracking**: retries, sent/failed/pending counters, alerts `EkaTriageReportFailed` and `EkaTriageReportStuck`; drilled with a failing mail server.
 - **Agent failure after an accepted alert** (D1.1.6): every accepted alert ends as a sent report or a counted failure. A model error, a missing model or an investigation past 3 minutes gives a runbook-only report; a report that cannot be sent is retried, counted as failed (`EkaTriageReportFailed`) and followed by a short "triage failed" notice; accepted batches are kept in a journal file until finished, so a restart completes them (`eka_ops_alerts_recovered_total`). 92 agent tests (12 new, one per failure path); `scripts/triage_failure_drill.sh` injects model-down, mail-down and a crash leftover against the real jar and a local mail catcher: 14 of 14 checks passed ([runbook](docs/runbooks.md)). Not covered: the AWS deployment keeps no journal (no volume), and the notice uses the same mail server as the report.
-- **Readiness** waits for the embedding model; **traces** (NFR-07): set `EKA_OTEL_ENDPOINT` (core) and `EKA_EDGE_OTEL_ENABLED=true` (edge); `docker compose --profile monitoring up -d jaeger`, UI on 16686. Spans never carry text, keys or user ids. Verified end to end on 2026-11-12: one request through the edge showed edge, core and SQL spans in one Jaeger trace (statements parameterised, no token or user name in any attribute). The SQL instrumentation package pins SQLAlchemy below 2.1, so `tracing.py` skips its version check; a test guards that statements still produce spans.
+- **Readiness** waits for the embedding model; **traces** (NFR-07): set `EKA_OTEL_ENDPOINT` (core) and `EKA_EDGE_OTEL_ENABLED=true` (edge); `docker compose --profile monitoring up -d jaeger`, UI on 16686. Spans never carry text, keys or user ids. Verified end to end: one request through the edge showed edge, core and SQL spans in one Jaeger trace (statements parameterised, no token or user name in any attribute). The SQL instrumentation package pins SQLAlchemy below 2.1, so `tracing.py` skips its version check; a test guards that statements still produce spans.
 
 ### Added in P13 and P14 (code and Terraform, never applied)
 
@@ -329,6 +342,7 @@ Compose needs the settings from `.env` (it refuses to start without `EKA_DB_PASS
 | `EKA_AUTH_MODE` | none (required) | `api_key` (the core on its own) or `gateway` (behind the edge: only the edge's internal token is accepted; needs `EKA_GATEWAY_JWKS_URL`) |
 | `EKA_API_KEYS` | none (required in `api_key` mode) | JSON object: `{"<user-id>": {"sha256": "<64 hex characters>", "role": "user"}}` with role `user` or `admin` |
 | `EKA_DB_PASSWORD`, `EKA_DB_PORT` | none (required), `5432` | Used by `docker-compose.yml` for the database service |
+| `EKA_CHECK_SCHEMA_ON_STARTUP` | `true` | The core and the worker refuse to start if `chunks.embedding` is not `vector(EKA_EMBEDDING_DIM)` or the migrations have not run (ADR-042). Migrations are never run by the app: Compose has a one-shot `migrate` service |
 | `EKA_WEB_FALLBACK_ENABLED` | `false` | Turns on the web fallback (ADR-030). Then `EKA_WEB_ALLOWED_HOSTS` (JSON list of exact host names) and `EKA_WEB_ENTRY_URLS` (JSON list of 1 to 10 https URLs on those hosts) are required; startup fails otherwise. Pages are refreshed after `EKA_WEB_REFRESH_HOURS` (24). `EKA_WEB_MAX_LINKED_PAGES` (0 to 20, default 0) also fetches that many pages linked from each entry page, one level deep in the same directory (ADR-039) |
 
 The chat provider (fake, OpenAI-compatible or Bedrock), file storage, reranker and limits are listed with comments in `.env.example`. Settings come from environment variables or a git-ignored `.env` file (copy `.env.example`). Secrets are supplied the same way and never committed.
@@ -400,7 +414,7 @@ Both serve http://localhost:4200. For single sign-on, add `127.0.0.1 keycloak` t
 Keycloak always issues tokens as `http://keycloak:8180`, the issuer the edge checks. Sign in as
 `alice` or `boss` with the passwords from `.env`. The browser uses the authorization code flow with
 PKCE, without a client secret or a library (`ui/src/app/oidc.ts`). If the Keycloak container existed
-before 2026-11-11, recreate it once (`docker compose --profile idp up -d --force-recreate keycloak`)
+before that change, recreate it once (`docker compose --profile idp up -d --force-recreate keycloak`)
 so the realm with the sign-out redirect and refresh token rotation is imported. The test users
 have fixed ids there, so recreating Keycloak does not change which documents they see.
 

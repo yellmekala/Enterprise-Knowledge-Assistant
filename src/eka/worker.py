@@ -16,6 +16,7 @@ from functools import partial
 
 from eka.adapters.db.engine import Database
 from eka.adapters.db.ingestion_queue import SqlIngestionQueue
+from eka.adapters.db.schema_check import verify_embedding_dimension
 from eka.adapters.embedder_fastembed import FastEmbedEmbedder
 from eka.adapters.storage import build_file_store
 from eka.config import Settings
@@ -31,6 +32,8 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
         raise RuntimeError("EKA_DATABASE_URL is required to run the worker")
     database = Database(settings.database_url.get_secret_value())
     try:
+        if settings.check_schema_on_startup:
+            await verify_embedding_dimension(database, settings.embedding_dim)
         logger.info("loading embedding model %s", settings.embedding_model)
         embedder = await asyncio.to_thread(
             FastEmbedEmbedder,

@@ -89,6 +89,9 @@ class Settings(BaseSettings):
     max_text_file_kb: int = Field(default=512, ge=1)
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384  # must equal the chunks.embedding column (migration 0001)
+    # Refuse to start when chunks.embedding does not match embedding_dim or the table is missing
+    # (ADR-042). Turn off only if migrations run after the API starts.
+    check_schema_on_startup: bool = True
     embedding_cache_dir: Path = Path("./data/models")
     # Text put before each search query, not before documents. Empty: experiment E5 found no
     # gain from the BGE instruction prefix on the evaluation set (eval/reports/e5_*.md).
